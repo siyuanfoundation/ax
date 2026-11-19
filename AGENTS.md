@@ -24,6 +24,7 @@ internal/metadata, internal/guest  In-sandbox metadata server and guest services
 deploy/                 Canonical ax-server + postgres manifests (embedded)
 test/e2e                Kind-based E2E; skips unless AX_E2E=true
 docs/manifests.md       User-facing API reference
+vscode-extension/       VS Code extension packaging the ax CLI binary, guided setup, ax agent skill, LM tools, YAML schema, and Explorer UI
 ```
 
 ## Build and test
