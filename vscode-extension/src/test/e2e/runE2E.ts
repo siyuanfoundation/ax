@@ -65,9 +65,11 @@ async function main(): Promise<void> {
     ELECTRON_RUN_AS_NODE: undefined,
   };
 
-  // Detect live AX cluster kubeconfig (`AX_E2E_KUBECONFIG` or `../.tmp/kubeconfig-ax-e2e`).
+  // Detect live AX cluster kubeconfig (`AX_E2E_KUBECONFIG`, `KUBECONFIG`, or `../.tmp/kubeconfig-ax-e2e`).
   const candidateKubeconfig =
-    process.env.AX_E2E_KUBECONFIG || path.join(repoRoot, '.tmp', 'kubeconfig-ax-e2e');
+    process.env.AX_E2E_KUBECONFIG ||
+    process.env.KUBECONFIG ||
+    path.join(repoRoot, '.tmp', 'kubeconfig-ax-e2e');
   const bundledAx = resolveBundledAxBinary(extensionDevelopmentPath);
 
   if (fs.existsSync(candidateKubeconfig) && bundledAx && fs.existsSync(bundledAx)) {

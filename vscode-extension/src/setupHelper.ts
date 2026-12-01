@@ -38,7 +38,7 @@ export interface EnvironmentReadiness {
   activeContext: string;
   releaseVersion: string;
   serverImage: string;
-  defaultTaskImage: string;
+  runnerImage: string;
   runnerVolumeImage: string;
   credentialSecrets: string[];
   steps: ReadinessStep[];
@@ -47,75 +47,66 @@ export interface EnvironmentReadiness {
 export interface AxImageBundle {
   releaseVersion?: string;
   serverImage: string;
-  defaultTaskImage: string;
+  runnerImage: string;
   runnerVolumeImage: string;
 }
 
 /**
  * Official multi-arch (`linux/amd64`, `linux/arm64`) `@sha256`-pinned container
- * images published in https://github.com/google/ax/releases/tag/v0.4.0-rc.1.
+ * images published in https://github.com/google/ax/releases/tag/v0.4.0-rc.2.
  */
 export const DEFAULT_AX_GITHUB_REPO = 'google/ax';
-export const DEFAULT_AX_RELEASE_VERSION = 'v0.4.0-rc.1';
+export const DEFAULT_AX_RELEASE_VERSION = 'v0.4.0-rc.2';
 export const DEFAULT_AX_SERVER_IMAGE =
-  'ghcr.io/google/ax/ax-server@sha256:95737151ccc54fdb8d99a8a8674f11777d7b08b7108a7b80820a1c502bb71223';
-export const DEFAULT_AX_TASK_IMAGE =
-  'ghcr.io/google/ax/ax-task-runner@sha256:3a61e70d70cede25cec04c34b2902e2febac08bd78741207101d5c102f6e7a2c';
+  'ghcr.io/google/ax/ax-server@sha256:0f2e31a9c6e143df613dd7cb03460b8ea48169305268022f92a96503894aefbd';
+export const DEFAULT_AX_RUNNER_IMAGE =
+  'ghcr.io/google/ax/ax-runner@sha256:0937ebe5ad2d8db6bb25e88ded44d2d65de1b1bd8f0a9a97c6bb3787407d9947';
 export const DEFAULT_AX_RUNNER_VOLUME_IMAGE =
-  'ghcr.io/google/ax/ax-runner-volume@sha256:ac849f8357ac5b412d2d35d9076ef94b00557399d95c52c62353954e2101be07';
+  'ghcr.io/google/ax/ax-runner-volume@sha256:a85dc4ac3e4b060d9157e3f80c01463544e79a0e92106bacad1e4f3f3cf5e4d5';
 
 export const DEFAULT_RELEASE_IMAGES: Readonly<AxImageBundle> = Object.freeze({
   releaseVersion: DEFAULT_AX_RELEASE_VERSION,
   serverImage: DEFAULT_AX_SERVER_IMAGE,
-  defaultTaskImage: DEFAULT_AX_TASK_IMAGE,
+  runnerImage: DEFAULT_AX_RUNNER_IMAGE,
   runnerVolumeImage: DEFAULT_AX_RUNNER_VOLUME_IMAGE,
 });
 
 /**
  * Returns effective AX container image references, falling back to the official
- * `v0.4.0-rc.1` GHCR release images whenever user settings / env vars are unset.
+ * `v0.4.0-rc.2` GHCR release images whenever user settings / env vars are unset.
  */
 export function resolveEffectiveImages(input?: {
   releaseVersion?: string;
   serverImage?: string;
-  defaultTaskImage?: string;
+  runnerImage?: string;
   runnerVolumeImage?: string;
 }): AxImageBundle {
   const srv = input?.serverImage?.trim() || DEFAULT_AX_SERVER_IMAGE;
-  const task = input?.defaultTaskImage?.trim() || DEFAULT_AX_TASK_IMAGE;
-  const vol =
-    input?.runnerVolumeImage !== undefined && input.runnerVolumeImage.trim() !== ''
-      ? input.runnerVolumeImage.trim()
-      : srv === DEFAULT_AX_SERVER_IMAGE
-        ? DEFAULT_AX_RUNNER_VOLUME_IMAGE
-        : '';
+  const runner = input?.runnerImage?.trim() || DEFAULT_AX_RUNNER_IMAGE;
+  const vol = input?.runnerVolumeImage?.trim() || DEFAULT_AX_RUNNER_VOLUME_IMAGE;
   return {
     releaseVersion: input?.releaseVersion?.trim() || DEFAULT_AX_RELEASE_VERSION,
     serverImage: srv,
-    defaultTaskImage: task,
+    runnerImage: runner,
     runnerVolumeImage: vol,
   };
 }
 
 /**
- * Parses `ax-server`, `AX_DEFAULT_TASK_IMAGE`, and `AX_RUNNER_VOLUME_IMAGE`
- * digest-pinned references from an official `ax-server.yaml` release asset.
+ * Parses `ax-server` and `AX_RUNNER_VOLUME_IMAGE` digest-pinned references
+ * from an official `ax-server.yaml` release asset.
  */
 export function parseReleaseServerYamlImages(
   yamlText: string,
   releaseVersion?: string
 ): AxImageBundle {
   const serverMatch = yamlText.match(/^\s*image:\s*["']?([^\s"']*ax-server[^\s"']*)["']?\s*$/m);
-  const taskMatch = yamlText.match(
-    /-\s*name:\s*AX_DEFAULT_TASK_IMAGE\s*\r?\n\s*value:\s*["']?([^\s"']+)["']?/m
-  );
   const volMatch = yamlText.match(
     /-\s*name:\s*AX_RUNNER_VOLUME_IMAGE\s*\r?\n\s*value:\s*["']?([^\s"']*)["']?/m
   );
 
   const serverImage = serverMatch?.[1]?.trim() || '';
-  const defaultTaskImage = taskMatch?.[1]?.trim() || '';
-  const runnerVolumeImage = volMatch?.[1]?.trim() || '';
+  const runnerVolumeImage = volMatch?.[1]?.trim() || DEFAULT_AX_RUNNER_VOLUME_IMAGE;
 
   if (!serverImage) {
     throw new Error('Could not find ax-server image reference in release ax-server.yaml.');
@@ -124,7 +115,7 @@ export function parseReleaseServerYamlImages(
   return {
     releaseVersion,
     serverImage,
-    defaultTaskImage,
+    runnerImage: DEFAULT_AX_RUNNER_IMAGE,
     runnerVolumeImage,
   };
 }
@@ -181,7 +172,7 @@ export async function fetchReleaseImagesFromGitHub(
 ): Promise<AxImageBundle> {
   const tag = versionTag.trim();
   if (!tag) {
-    throw new Error('Release tag cannot be empty (e.g. v0.4.0-rc.1).');
+    throw new Error('Release tag cannot be empty (e.g. v0.4.0-rc.2).');
   }
   const url = `https://github.com/${githubRepo}/releases/download/${encodeURIComponent(tag)}/ax-server.yaml`;
   const yamlText = await httpsGetTextFollowRedirects(url);
@@ -346,14 +337,14 @@ export async function inspectEnvironmentReadiness(options: {
   configuredContext?: string;
   releaseVersion?: string;
   serverImage?: string;
-  defaultTaskImage?: string;
+  runnerImage?: string;
   runnerVolumeImage?: string;
 }): Promise<EnvironmentReadiness> {
   const steps: ReadinessStep[] = [];
   const effectiveImages = resolveEffectiveImages({
     releaseVersion: options.releaseVersion,
     serverImage: options.serverImage,
-    defaultTaskImage: options.defaultTaskImage,
+    runnerImage: options.runnerImage,
     runnerVolumeImage: options.runnerVolumeImage,
   });
 
@@ -447,9 +438,7 @@ export async function inspectEnvironmentReadiness(options: {
     title: '3. AX Release Images',
     state: 'ready',
     summary: summarizeImageSource(effectiveImages.serverImage, relVer),
-    detail: `ax-server: ${effectiveImages.serverImage}\ndefault-task: ${effectiveImages.defaultTaskImage}${
-      effectiveImages.runnerVolumeImage ? `\nrunner-volume: ${effectiveImages.runnerVolumeImage}` : ''
-    }`,
+    detail: `ax-server: ${effectiveImages.serverImage}\nax-runner: ${effectiveImages.runnerImage}\nax-runner-volume: ${effectiveImages.runnerVolumeImage}`,
     actionCommand: 'ax.prepareImages',
     actionLabel: 'Switch Release / Custom Images',
   });
@@ -584,7 +573,7 @@ export async function inspectEnvironmentReadiness(options: {
     activeContext,
     releaseVersion: relVer,
     serverImage: effectiveImages.serverImage,
-    defaultTaskImage: effectiveImages.defaultTaskImage,
+    runnerImage: effectiveImages.runnerImage,
     runnerVolumeImage: effectiveImages.runnerVolumeImage,
     credentialSecrets,
     steps,

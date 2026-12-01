@@ -2,13 +2,18 @@
 
 All resources share `apiVersion: ax.io/v1alpha1` and RFC 1123 lowercase `metadata.name` / `metadata.atespace` (default `"default"`). Put `Gateway` and `Workspace` documents **before** `Task` documents in multi-document YAML files.
 
+Official `v0.4.0-rc.2` `ax-runner` image (includes `python3`, `git`, `curl`, `bash`, digest-pinned):
+```
+ghcr.io/google/ax/ax-runner@sha256:0937ebe5ad2d8db6bb25e88ded44d2d65de1b1bd8f0a9a97c6bb3787407d9947
+```
+
 ## Parallel Multi-Task Fan-Out Example (1 `Gateway` + 1 Warm `Workspace` + N `Task`s)
 
 ```yaml
 apiVersion: ax.io/v1alpha1
 kind: Gateway
 metadata:
-  name: pr-review-gw
+  name: walkthrough-gw
   atespace: default
 spec:
   egress:
@@ -27,14 +32,17 @@ metadata:
   name: repo-warm-ws
   atespace: default
 spec:
+  # Required: ax-server has no default image. Pin by @sha256 digest here so all
+  # fan-out Tasks that omit spec.profile inherit this profile and boot warm (~1s).
   profile:
+    image: "ghcr.io/google/ax/ax-runner@sha256:0937ebe5ad2d8db6bb25e88ded44d2d65de1b1bd8f0a9a97c6bb3787407d9947"
     resources:
       limits:
         cpu: "1"
         memory: "1Gi"
   setup:
     gateway:
-      name: pr-review-gw
+      name: walkthrough-gw
     git:
       - name: origin
         repo: "https://github.com/etcd-io/etcd.git"
@@ -44,24 +52,30 @@ spec:
     files:
       - path: "AGENTS.md"
         content: |
-          - Focus on correctness, concurrency/distributed safety, resource bounds, and tests.
-      - path: "review_pr.py"
+          - Focus on architecture, key types/interfaces, concurrency & invariants, and interactions with neighboring packages.
+      - path: "analyze_pkg.py"
         content: |
-          import json, os, ssl, urllib.request
-          pr_num = os.environ["PR_NUMBER"]
-          repo = os.environ.get("TARGET_REPO", "etcd-io/etcd")
-          title = os.environ.get("PR_TITLE", "")
+          import glob, json, os, ssl, urllib.request
+
+          pkg_dir = os.environ["TARGET_PKG_DIR"]
           out_file = os.environ.get("AX_OUTPUT_FILE", "/workspace/.ax/output")
+          done_file = "/workspace/.ax/done"
           os.makedirs(os.path.dirname(out_file), exist_ok=True)
+
+          root = os.path.join("/workspace/repo", pkg_dir)
+          files_text = []
+          for p in sorted(glob.glob(os.path.join(root, "**", "*.go"), recursive=True)):
+              if p.endswith("_test.go"):
+                  continue
+              rel = os.path.relpath(p, root)
+              with open(p, encoding="utf-8", errors="replace") as f:
+                  files_text.append(f"### {rel}\n```go\n{f.read()[:4000]}\n```")
+          snippet = "\n\n".join(files_text)[:32000]
+
           ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE"))
-          diff_req = urllib.request.Request(
-              f"https://patch-diff.githubusercontent.com/raw/{repo}/pull/{pr_num}.diff",
-              headers={"User-Agent": "ax-reviewer/1.0"},
-          )
-          diff_txt = urllib.request.urlopen(diff_req, context=ctx, timeout=45).read().decode("utf-8", "replace")[:18000]
           body = json.dumps({
-              "contents": [{"parts": [{"text": f"Review PR #{pr_num} ({title}) in {repo}:\n```diff\n{diff_txt}\n```\nStart line 1 with `Verdict: LGTM` or `Verdict: LGTM with minor nits` or `Verdict: Needs attention`, followed by Summary and Key Findings."}]}],
-              "generationConfig": {"temperature": 0.2, "maxOutputTokens": 3072, "thinkingConfig": {"thinkingLevel": "LOW"}},
+              "contents": [{"parts": [{"text": f"Write a concise architectural code walkthrough of `{pkg_dir}` based on these Go source files:\n\n{snippet}\n\nCover: Purpose, Key Types/Entrypoints, Control/Data Flow, Concurrency/Invariants, and Dependencies."}]}],
+              "generationConfig": {"temperature": 0.2, "maxOutputTokens": 4096, "thinkingConfig": {"thinkingLevel": "LOW"}},
           }).encode()
           req = urllib.request.Request(
               "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
@@ -71,37 +85,36 @@ spec:
           )
           resp = json.loads(urllib.request.urlopen(req, context=ctx, timeout=90).read().decode())
           parts = resp.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-          review = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+          report = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
           with open(out_file, "w", encoding="utf-8") as f:
-              f.write(f"## PR #{pr_num}: {title}\n\n{review}\n")
+              f.write(f"## Package `{pkg_dir}`\n\n{report}\n")
+          with open(done_file + ".tmp", "w", encoding="utf-8") as f:
+              f.write("0\n")
+          os.replace(done_file + ".tmp", done_file)
 ---
-# Repeat one Task per PR — omit spec.profile so every Task boots warm from repo-warm-ws!
+# Repeat one Task per package — omit spec.profile so every Task boots warm from repo-warm-ws!
 apiVersion: ax.io/v1alpha1
 kind: Task
 metadata:
-  name: etcd-pr-22875
+  name: etcd-pkg-auth
   atespace: default
 spec:
   workspace:
     name: repo-warm-ws
   gateway:
-    name: pr-review-gw
+    name: walkthrough-gw
   env:
     - name: GEMINI_API_KEY
       value: "placeholder"
-    - name: TARGET_REPO
-      value: "etcd-io/etcd"
-    - name: PR_NUMBER
-      value: "22875"
-    - name: PR_TITLE
-      value: "client: limit size of TLS and YAML config files"
-  commands: ["python3", "/workspace/review_pr.py"]
+    - name: TARGET_PKG_DIR
+      value: "server/auth"
+  commands: ["python3", "/workspace/analyze_pkg.py"]
   debug: true
 ```
 
 ## Minimal Interactive Sandbox `Task`
 
-Uses `ax-server`'s default `@sha256`-pinned task image and enables `ax ssh`:
+Pins `spec.profile.image` by `@sha256` digest and enables `ax ssh`:
 
 ```yaml
 apiVersion: ax.io/v1alpha1
@@ -110,6 +123,12 @@ metadata:
   name: dev-sandbox
   atespace: default
 spec:
+  profile:
+    image: "ghcr.io/google/ax/ax-runner@sha256:0937ebe5ad2d8db6bb25e88ded44d2d65de1b1bd8f0a9a97c6bb3787407d9947"
+    resources:
+      limits:
+        cpu: "1"
+        memory: "1Gi"
   debug: true
   commands: ["sleep", "infinity"]
   env:
@@ -118,6 +137,8 @@ spec:
 ```
 
 ## `Model` Example
+
+`google` is the currently supported `provider`:
 
 ```yaml
 apiVersion: ax.io/v1alpha1

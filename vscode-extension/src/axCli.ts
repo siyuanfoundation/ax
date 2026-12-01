@@ -91,7 +91,7 @@ export interface AxCliConfig {
   kubeconfig?: string;
   server?: string;
   serverImage?: string;
-  defaultTaskImage?: string;
+  runnerImage?: string;
   runnerVolumeImage?: string;
   timeoutMs?: number;
 }
@@ -454,7 +454,7 @@ export function validateAxManifestText(text: string): ManifestDiagnostic[] {
         diagnostics.push({
           line: idx,
           severity: 'error',
-          message: `Agent Substrate rejects tag-only image "${img}". Pin spec.profile.image by digest (@sha256:...) or omit spec.profile to use ax-server's default image.`,
+          message: `Agent Substrate rejects tag-only image "${img}". Pin spec.profile.image by digest (@sha256:...) or omit Task.spec.profile when binding a Workspace that sets spec.profile.`,
         });
       }
     }
@@ -492,9 +492,6 @@ export class AxCli {
     }
     if (cfg.serverImage?.trim()) {
       env.AX_SERVER_IMAGE = cfg.serverImage.trim();
-    }
-    if (cfg.defaultTaskImage?.trim()) {
-      env.AX_DEFAULT_TASK_IMAGE = cfg.defaultTaskImage.trim();
     }
     if (cfg.runnerVolumeImage?.trim()) {
       env.AX_RUNNER_VOLUME_IMAGE = cfg.runnerVolumeImage.trim();

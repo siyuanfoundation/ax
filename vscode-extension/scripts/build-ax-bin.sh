@@ -19,7 +19,7 @@
 #
 # Accepts an optional VS Code target (linux-x64, linux-arm64, darwin-x64,
 # darwin-arm64) as $1 or $VSCODE_TARGET.
-# Set AX_RELEASE_VERSION (default: v0.4.0-rc.1) to pin a specific release tag,
+# Set AX_RELEASE_VERSION (default: v0.4.0-rc.2) to pin a specific release tag,
 # or AX_BUILD_FROM_SOURCE=1 only when explicitly testing unreleased local Go code.
 
 set -euo pipefail
@@ -27,7 +27,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EXT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 AX_GITHUB_REPO="${AX_GITHUB_REPO:-google/ax}"
-AX_RELEASE_VERSION="${AX_RELEASE_VERSION:-v0.4.0-rc.1}"
+AX_RELEASE_VERSION="${AX_RELEASE_VERSION:-v0.4.0-rc.2}"
 AX_BUILD_FROM_SOURCE="${AX_BUILD_FROM_SOURCE:-0}"
 
 TARGET="${1:-${VSCODE_TARGET:-}}"

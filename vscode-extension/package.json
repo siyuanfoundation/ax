@@ -50,7 +50,7 @@
           {
             "id": "axStepImages",
             "title": "2. Official AX Release Images (Pre-Configured)",
-            "description": "Pre-configured to pull official @sha256-pinned v0.4.0-rc.1 images from ghcr.io/google/ax with zero local build.\n[Switch Release or Custom Images](command:ax.prepareImages)",
+            "description": "Pre-configured to pull official @sha256-pinned v0.4.0-rc.2 images from ghcr.io/google/ax with zero local build.\n[Switch Release or Custom Images](command:ax.prepareImages)",
             "media": {
               "markdown": "media/walkthrough/step2-images.md"
             }
@@ -179,7 +179,7 @@
       {
         "name": "ax_ssh_exec",
         "displayName": "Execute Command in AX Task Sandbox",
-        "modelDescription": "Run a non-interactive command inside a `Working` or `Completed` AX Task sandbox (`ax ssh <task> -- sh -c <command>`). Requires `spec.debug: true` on the Task.",
+        "modelDescription": "Run a non-interactive command inside a `Running` AX Task sandbox (`ax ssh <task> -- sh -c <command>`). Requires `spec.debug: true` on the Task.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "axExec",
         "icon": "$(terminal)",
@@ -192,7 +192,7 @@
           "properties": {
             "taskName": {
               "type": "string",
-              "description": "Name of the Working AX task."
+              "description": "Name of the Running AX task."
             },
             "command": {
               "type": "string",
@@ -346,11 +346,6 @@
         "icon": "$(plug)"
       },
       {
-        "command": "ax.openStudio",
-        "title": "AX: Launch AX Studio Web UI",
-        "icon": "$(globe)"
-      },
-      {
         "command": "ax.showLogs",
         "title": "AX: Show Output Logs",
         "icon": "$(output)"
@@ -387,22 +382,17 @@
         },
         {
           "command": "ax.viewTaskOutput",
-          "when": "view == axExplorer && (viewItem == axTaskCompleted || viewItem == axTaskWorking)",
+          "when": "view == axExplorer && viewItem == axTaskRunning",
           "group": "inline@1"
         },
         {
-          "command": "ax.describeResource",
-          "when": "view == axExplorer && viewItem == axTaskCompleted",
-          "group": "inline@2"
-        },
-        {
           "command": "ax.suspendTask",
-          "when": "view == axExplorer && viewItem == axTaskWorking",
+          "when": "view == axExplorer && viewItem == axTaskRunning",
           "group": "inline@2"
         },
         {
           "command": "ax.sshTerminal",
-          "when": "view == axExplorer && viewItem == axTaskWorking",
+          "when": "view == axExplorer && viewItem == axTaskRunning",
           "group": "inline@3"
         },
         {
@@ -498,23 +488,23 @@
         },
         "ax.releaseVersion": {
           "type": "string",
-          "default": "v0.4.0-rc.1",
+          "default": "v0.4.0-rc.2",
           "description": "Official `google/ax` GitHub release tag used for AX container image defaults."
         },
         "ax.serverImage": {
           "type": "string",
-          "default": "ghcr.io/google/ax/ax-server@sha256:95737151ccc54fdb8d99a8a8674f11777d7b08b7108a7b80820a1c502bb71223",
-          "description": "Container image reference (`repo:tag` or `repo@sha256:...`) passed as `--server-image` to `ax local start` and `ax install` (defaults to official `v0.4.0-rc.1` GHCR release)."
+          "default": "ghcr.io/google/ax/ax-server@sha256:0f2e31a9c6e143df613dd7cb03460b8ea48169305268022f92a96503894aefbd",
+          "description": "Container image reference (`repo:tag` or `repo@sha256:...`) passed as `--server-image` to `ax local start` and `ax install` (defaults to official `v0.4.0-rc.2` GHCR release)."
         },
-        "ax.defaultTaskImage": {
+        "ax.runnerImage": {
           "type": "string",
-          "default": "ghcr.io/google/ax/ax-task-runner@sha256:3a61e70d70cede25cec04c34b2902e2febac08bd78741207101d5c102f6e7a2c",
-          "description": "Default sandbox task container image (`--default-task-image`) used when a Task omits `spec.profile.image` (defaults to official `v0.4.0-rc.1` GHCR release)."
+          "default": "ghcr.io/google/ax/ax-runner@sha256:0937ebe5ad2d8db6bb25e88ded44d2d65de1b1bd8f0a9a97c6bb3787407d9947",
+          "description": "Digest-pinned sandbox runner image used in scaffolded `Workspace`/`Task` `spec.profile.image` manifests (defaults to official `v0.4.0-rc.2` GHCR `ax-runner` release)."
         },
         "ax.runnerVolumeImage": {
           "type": "string",
-          "default": "ghcr.io/google/ax/ax-runner-volume@sha256:ac849f8357ac5b412d2d35d9076ef94b00557399d95c52c62353954e2101be07",
-          "description": "Optional runner volume container image (`--runner-volume-image`) mounted read-only into task containers (defaults to official `v0.4.0-rc.1` GHCR release)."
+          "default": "ghcr.io/google/ax/ax-runner-volume@sha256:a85dc4ac3e4b060d9157e3f80c01463544e79a0e92106bacad1e4f3f3cf5e4d5",
+          "description": "Runner volume container image (`--runner-volume-image`, required) mounted read-only into task containers (defaults to official `v0.4.0-rc.2` GHCR release)."
         },
         "ax.localWorkers": {
           "type": "integer",

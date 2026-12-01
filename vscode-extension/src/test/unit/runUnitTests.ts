@@ -30,9 +30,9 @@ import {
 import { AGENT_SKILL_ROOTS, installAxCliAndSkills } from '../../installer';
 import {
   DEFAULT_AX_RELEASE_VERSION,
+  DEFAULT_AX_RUNNER_IMAGE,
   DEFAULT_AX_RUNNER_VOLUME_IMAGE,
   DEFAULT_AX_SERVER_IMAGE,
-  DEFAULT_AX_TASK_IMAGE,
   parseReleaseServerYamlImages,
   resolveEffectiveImages,
 } from '../../setupHelper';
@@ -77,6 +77,10 @@ test('package.json contributes walkthroughs, chatSkills, languageModelTools, yam
   assert.ok(schema.definitions.Task && schema.definitions.Workspace);
   assert.ok(schema.definitions.Gateway && schema.definitions.Model);
   assert.ok(
+    schema.definitions.Profile.properties.ateTemplate,
+    'Profile schema must support ateTemplate'
+  );
+  assert.ok(
     schema.definitions.Workspace.properties.spec.properties.profile,
     'Workspace schema must support spec.profile'
   );
@@ -95,12 +99,14 @@ test('package.json contributes walkthroughs, chatSkills, languageModelTools, yam
 
   const cfgProps = pkg.contributes.configuration.properties;
   assert.strictEqual(cfgProps['ax.sourceRepoPath'], undefined, 'Extension must not depend on local sourceRepoPath');
+  assert.strictEqual(cfgProps['ax.defaultTaskImage'], undefined, 'ax.defaultTaskImage was removed with server default task image');
   assert.strictEqual(cfgProps['ax.releaseVersion'].default, DEFAULT_AX_RELEASE_VERSION);
   assert.strictEqual(cfgProps['ax.serverImage'].default, DEFAULT_AX_SERVER_IMAGE);
-  assert.strictEqual(cfgProps['ax.defaultTaskImage'].default, DEFAULT_AX_TASK_IMAGE);
+  assert.strictEqual(cfgProps['ax.runnerImage'].default, DEFAULT_AX_RUNNER_IMAGE);
   assert.strictEqual(cfgProps['ax.runnerVolumeImage'].default, DEFAULT_AX_RUNNER_VOLUME_IMAGE);
 
   const cmdNames = pkg.contributes.commands.map((c: { command: string }) => c.command);
+  assert.ok(!cmdNames.includes('ax.openStudio'), 'ax.openStudio should be removed since ax studio subcommand was removed');
   for (const requiredCmd of [
     'ax.guidedSetup',
     'ax.prepareImages',
@@ -208,13 +214,14 @@ test('axCli helpers summarize subcommands, extract task Output, and decode table
   const tasks = parseTasksTable(
     [
       'NAME          ATESPACE   STATE       ACTOR         AGE',
-      'simple-task   default    Working     simple-task   2m',
-      'done-task     default    Completed   done-task     45s',
+      'simple-task   default    Running     simple-task   2m',
+      'crashed-task  default    Crashed     crashed-task  45s',
       'idle-task     team-a     Suspended   <none>        15s',
     ].join('\n')
   );
   assert.strictEqual(tasks.length, 3);
-  assert.strictEqual(tasks[1].state, 'Completed');
+  assert.strictEqual(tasks[0].state, 'Running');
+  assert.strictEqual(tasks[1].state, 'Crashed');
 
   const workspaces = parseWorkspacesTable(
     [
@@ -325,14 +332,14 @@ test('validateAxManifestText skips YAML block scalars, warns on setup.git withou
   assert.strictEqual(diags.length, 3);
 });
 
-test('setupHelper resolves official v0.4.0-rc.1 GHCR release images and parses release ax-server.yaml', () => {
+test('setupHelper resolves official v0.4.0-rc.2 GHCR release images and parses release ax-server.yaml', () => {
   const defaults = resolveEffectiveImages({});
-  assert.strictEqual(defaults.releaseVersion, 'v0.4.0-rc.1');
+  assert.strictEqual(defaults.releaseVersion, 'v0.4.0-rc.2');
   assert.strictEqual(defaults.serverImage, DEFAULT_AX_SERVER_IMAGE);
-  assert.strictEqual(defaults.defaultTaskImage, DEFAULT_AX_TASK_IMAGE);
+  assert.strictEqual(defaults.runnerImage, DEFAULT_AX_RUNNER_IMAGE);
   assert.strictEqual(defaults.runnerVolumeImage, DEFAULT_AX_RUNNER_VOLUME_IMAGE);
   assert.ok(defaults.serverImage.startsWith('ghcr.io/google/ax/ax-server@sha256:'));
-  assert.ok(defaults.defaultTaskImage.startsWith('ghcr.io/google/ax/ax-task-runner@sha256:'));
+  assert.ok(defaults.runnerImage.startsWith('ghcr.io/google/ax/ax-runner@sha256:'));
   assert.ok(defaults.runnerVolumeImage.startsWith('ghcr.io/google/ax/ax-runner-volume@sha256:'));
 
   const sampleReleaseYaml = [
@@ -345,16 +352,14 @@ test('setupHelper resolves official v0.4.0-rc.1 GHCR release images and parses r
     '        - name: ax-server',
     `          image: ${DEFAULT_AX_SERVER_IMAGE}`,
     '          env:',
-    '            - name: AX_DEFAULT_TASK_IMAGE',
-    `              value: "${DEFAULT_AX_TASK_IMAGE}"`,
     '            - name: AX_RUNNER_VOLUME_IMAGE',
     `              value: "${DEFAULT_AX_RUNNER_VOLUME_IMAGE}"`,
   ].join('\n');
-  const parsed = parseReleaseServerYamlImages(sampleReleaseYaml, 'v0.4.0-rc.1');
+  const parsed = parseReleaseServerYamlImages(sampleReleaseYaml, 'v0.4.0-rc.2');
   assert.deepStrictEqual(parsed, {
-    releaseVersion: 'v0.4.0-rc.1',
+    releaseVersion: 'v0.4.0-rc.2',
     serverImage: DEFAULT_AX_SERVER_IMAGE,
-    defaultTaskImage: DEFAULT_AX_TASK_IMAGE,
+    runnerImage: DEFAULT_AX_RUNNER_IMAGE,
     runnerVolumeImage: DEFAULT_AX_RUNNER_VOLUME_IMAGE,
   });
 });

@@ -38,6 +38,16 @@
           "pattern": "@sha256:[a-f0-9]{64}$",
           "description": "Container image reference pinned by @sha256 digest (tag-only images are rejected by Agent Substrate)."
         },
+        "ateTemplate": {
+          "type": "object",
+          "required": ["name"],
+          "additionalProperties": false,
+          "description": "Existing Substrate ActorTemplate reference (mutually exclusive with image and resources).",
+          "properties": {
+            "name": { "$ref": "#/definitions/Rfc1123Label" },
+            "atespace": { "$ref": "#/definitions/Rfc1123Label" }
+          }
+        },
         "resources": {
           "type": "object",
           "additionalProperties": false,
@@ -352,7 +362,7 @@
           "properties": {
             "provider": {
               "type": "string",
-              "description": "Model provider (e.g. 'google', 'anthropic')."
+              "description": "Model provider ('google' is currently supported)."
             },
             "model": { "type": "string" },
             "secretKey": {

@@ -18,6 +18,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { AxExtensionApi } from '../../../extension';
 import { AGENT_SKILL_ROOTS } from '../../../installer';
+import { DEFAULT_AX_RUNNER_IMAGE } from '../../../setupHelper';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -149,6 +150,12 @@ export async function run(): Promise<void> {
       'metadata:',
       `  name: ${wsName}`,
       'spec:',
+      '  profile:',
+      `    image: "${DEFAULT_AX_RUNNER_IMAGE}"`,
+      '    resources:',
+      '      limits:',
+      '        cpu: "1"',
+      '        memory: "1Gi"',
       '  setup:',
       '    files:',
       '      - path: "AGENTS.md"',
@@ -195,10 +202,10 @@ export async function run(): Promise<void> {
       const resumeOut = await vscode.commands.executeCommand<string>('ax.resumeTask', taskName);
       assert.ok(resumeOut?.includes('resumed'), `Unexpected resume output: ${resumeOut}`);
 
-      const taskNodesWorking = await api.explorer.getChildren(tasksGroup);
-      const workingNode = taskNodesWorking.find((n) => n.resourceName === taskName);
-      assert.ok(workingNode, `Expected ${taskName} in TreeView after resume`);
-      assert.strictEqual(workingNode.contextValue, 'axTaskWorking');
+      const taskNodesRunning = await api.explorer.getChildren(tasksGroup);
+      const runningNode = taskNodesRunning.find((n) => n.resourceName === taskName);
+      assert.ok(runningNode, `Expected ${taskName} in TreeView after resume`);
+      assert.strictEqual(runningNode.contextValue, 'axTaskRunning');
 
       // 4d. Execute commands inside the gVisor sandbox via `ax_ssh_exec` Language Model Tool
       const execRaw = await api.tools.sshExec({
@@ -222,7 +229,7 @@ export async function run(): Promise<void> {
         resourceName: taskName,
       });
       assert.ok(descText?.includes(`Name:         ${taskName}`));
-      assert.ok(descText?.includes('State:        Working'));
+      assert.ok(descText?.includes('State:        Running'));
 
       // 4f. Checkpoint (`ax.suspendTask`) -> Resume (`ax.resumeTask`) -> verify durable `/workspace`
       console.log(`==> [E2E] Testing suspend -> resume snapshot persistence for ${taskName}...`);

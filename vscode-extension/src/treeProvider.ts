@@ -350,30 +350,23 @@ export class AxExplorerProvider implements vscode.TreeDataProvider<AxTreeItem> {
       }
       return tasks.map((t) => {
         const lower = t.state.toLowerCase();
-        const isWorking = lower === 'working';
-        const isCompleted = lower === 'completed';
+        const isRunning = lower === 'running';
         const isSuspended = lower === 'suspended';
-        const isFailed = lower.includes('fail') || lower.includes('error');
+        const isCrashed = lower === 'crashed' || lower.includes('fail') || lower.includes('error');
 
         let contextValue = 'axTaskOther';
         let icon = new vscode.ThemeIcon('loading~spin');
-        if (isWorking) {
-          contextValue = 'axTaskWorking';
+        if (isRunning) {
+          contextValue = 'axTaskRunning';
           icon = new vscode.ThemeIcon(
             'play-circle',
-            new vscode.ThemeColor('testing.iconPassed')
-          );
-        } else if (isCompleted) {
-          contextValue = 'axTaskCompleted';
-          icon = new vscode.ThemeIcon(
-            'pass-filled',
             new vscode.ThemeColor('testing.iconPassed')
           );
         } else if (isSuspended) {
           contextValue = 'axTaskSuspended';
           icon = new vscode.ThemeIcon('debug-pause');
-        } else if (isFailed) {
-          contextValue = 'axTaskFailed';
+        } else if (isCrashed) {
+          contextValue = 'axTaskCrashed';
           icon = new vscode.ThemeIcon('error', new vscode.ThemeColor('testing.iconFailed'));
         }
 
@@ -388,8 +381,8 @@ export class AxExplorerProvider implements vscode.TreeDataProvider<AxTreeItem> {
           atespace: t.atespace,
         });
         item.command = {
-          command: isCompleted ? 'ax.viewTaskOutput' : 'ax.describeResource',
-          title: isCompleted ? 'View Task Output' : 'Describe Task',
+          command: 'ax.describeResource',
+          title: 'Describe Task',
           arguments: [item],
         };
         return item;

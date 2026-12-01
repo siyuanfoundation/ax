@@ -32,6 +32,7 @@ import {
 import {
   AxImageBundle,
   DEFAULT_AX_RELEASE_VERSION,
+  DEFAULT_AX_RUNNER_IMAGE,
   DEFAULT_RELEASE_IMAGES,
   EnvironmentReadiness,
   applyCredentialSecret,
@@ -57,7 +58,6 @@ export interface ConfigureSecretArg {
 
 export interface LocalStartArg {
   serverImage?: string;
-  defaultTaskImage?: string;
   runnerVolumeImage?: string;
   workers?: number;
   clusterName?: string;
@@ -88,13 +88,19 @@ class AxInspectContentProvider implements vscode.TextDocumentContentProvider {
   }
 }
 
-function buildStarterSandboxTemplate(): string {
+function buildStarterSandboxTemplate(runnerImage: string = DEFAULT_AX_RUNNER_IMAGE): string {
   return [
     'apiVersion: ax.io/v1alpha1',
     'kind: Workspace',
     'metadata:',
     '  name: demo-workspace',
     'spec:',
+    '  profile:',
+    `    image: "${runnerImage}"`,
+    '    resources:',
+    '      limits:',
+    '        cpu: "1"',
+    '        memory: "1Gi"',
     '  setup:',
     '    files:',
     '      - path: "AGENTS.md"',
@@ -106,6 +112,7 @@ function buildStarterSandboxTemplate(): string {
     'metadata:',
     '  name: demo-task',
     'spec:',
+    '  # Omit spec.profile to inherit Workspace.spec.profile and boot warm from its snapshot',
     '  workspace:',
     '    name: demo-workspace',
     '  goal:',
@@ -119,7 +126,8 @@ function buildStarterSandboxTemplate(): string {
 export function buildGitHubPrReviewTemplate(
   repoSlug: string = 'etcd-io/etcd',
   prCount: number = 10,
-  secretName: string = 'gemini-api-creds'
+  secretName: string = 'gemini-api-creds',
+  runnerImage: string = DEFAULT_AX_RUNNER_IMAGE
 ): string {
   const safePrefix = repoSlug
     .toLowerCase()
@@ -155,6 +163,7 @@ export function buildGitHubPrReviewTemplate(
     '  atespace: default',
     'spec:',
     '  profile:',
+    `    image: "${runnerImage}"`,
     '    resources:',
     '      limits:',
     '        cpu: "2"',
@@ -287,6 +296,9 @@ export function buildGitHubPrReviewTemplate(
     '              fh.write(report)',
     '          with open(OUT_FILE, "w", encoding="utf-8") as fh:',
     '              fh.write(report)',
+    '          with open("/workspace/.ax/done.tmp", "w", encoding="utf-8") as fh:',
+    '              fh.write("0\\n")',
+    '          os.replace("/workspace/.ax/done.tmp", "/workspace/.ax/done")',
     '          print(f"==> Completed all {len(prs)} PR reviews! Report saved to {OUT_FILE} and {REVIEWS_DIR}/SUMMARY.md", flush=True)',
     '---',
     'apiVersion: ax.io/v1alpha1',
@@ -372,8 +384,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
     const images = resolveEffectiveImages({
       releaseVersion: cfg.get<string>('releaseVersion', DEFAULT_AX_RELEASE_VERSION),
       serverImage: process.env.AX_SERVER_IMAGE || cfg.get<string>('serverImage', ''),
-      defaultTaskImage:
-        process.env.AX_DEFAULT_TASK_IMAGE || cfg.get<string>('defaultTaskImage', ''),
+      runnerImage: process.env.AX_RUNNER_IMAGE || cfg.get<string>('runnerImage', ''),
       runnerVolumeImage:
         process.env.AX_RUNNER_VOLUME_IMAGE || cfg.get<string>('runnerVolumeImage', ''),
     });
@@ -386,7 +397,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
       kubeconfig: cfg.get<string>('kubeconfig', '') || process.env.KUBECONFIG || '',
       server: cfg.get<string>('server', '') || process.env.AX_SERVER || '',
       serverImage: images.serverImage,
-      defaultTaskImage: images.defaultTaskImage,
+      runnerImage: images.runnerImage,
       runnerVolumeImage: images.runnerVolumeImage,
     };
   };
@@ -408,7 +419,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
       configuredContext: cliCfg.context,
       releaseVersion: cfg.get<string>('releaseVersion', DEFAULT_AX_RELEASE_VERSION),
       serverImage: cliCfg.serverImage,
-      defaultTaskImage: cliCfg.defaultTaskImage,
+      runnerImage: cliCfg.runnerImage,
       runnerVolumeImage: cliCfg.runnerVolumeImage,
     });
   };
@@ -676,11 +687,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
       );
     }
     await cfg.update('serverImage', images.serverImage, vscode.ConfigurationTarget.Global);
-    await cfg.update(
-      'defaultTaskImage',
-      images.defaultTaskImage,
-      vscode.ConfigurationTarget.Global
-    );
+    await cfg.update('runnerImage', images.runnerImage, vscode.ConfigurationTarget.Global);
     await cfg.update(
       'runnerVolumeImage',
       images.runnerVolumeImage,
@@ -815,7 +822,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
               label: `$(pass-filled) (Recommended) Use Official ${DEFAULT_AX_RELEASE_VERSION} Release Images (ghcr.io/google/ax)`,
               description: 'Zero local build · @sha256 digest-pinned',
               detail:
-                'Uses published multi-arch ghcr.io/google/ax/ax-server, ax-task-runner, and ax-runner-volume images.',
+                'Uses published multi-arch ghcr.io/google/ax/ax-server, ax-runner, and ax-runner-volume images.',
             },
             {
               id: 'github-release',
@@ -828,7 +835,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
               id: 'custom',
               label: '$(cloud) Enter Custom Container Registry Image References...',
               description: 'e.g. private mirror / Artifact Registry / GHCR',
-              detail: 'Override --server-image, --default-task-image, and --runner-volume-image manually.',
+              detail: 'Override --server-image, --runner-volume-image, and scaffold ax-runner image manually.',
             },
           ],
           {
@@ -854,8 +861,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
           const tagInput = await vscode.window.showInputBox({
             title: 'Enter google/ax GitHub Release Tag',
             value: currentRel || DEFAULT_AX_RELEASE_VERSION,
-            placeHolder: 'v0.4.0-rc.1',
-            validateInput: (v) => (v.trim() ? null : 'Enter a release tag such as v0.4.0-rc.1'),
+            placeHolder: 'v0.4.0-rc.2',
+            validateInput: (v) => (v.trim() ? null : 'Enter a release tag such as v0.4.0-rc.2'),
           });
           if (!tagInput?.trim()) {
             return null;
@@ -884,26 +891,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
         if (!srvInput?.trim()) {
           return null;
         }
-        const taskInput = await vscode.window.showInputBox({
-          title: 'AX Default Task Runner Image (--default-task-image)',
-          value: currentCfg.defaultTaskImage || DEFAULT_RELEASE_IMAGES.defaultTaskImage,
-          placeHolder: 'ghcr.io/google/ax/ax-task-runner@sha256:...',
+        const volInput = await vscode.window.showInputBox({
+          title: 'AX Runner Volume Image (--runner-volume-image, required)',
+          value: currentCfg.runnerVolumeImage || DEFAULT_RELEASE_IMAGES.runnerVolumeImage,
+          placeHolder: 'ghcr.io/google/ax/ax-runner-volume@sha256:...',
+          validateInput: (v) => (v.trim() ? null : 'ax-runner-volume image cannot be empty.'),
         });
-        if (taskInput === undefined) {
+        if (!volInput?.trim()) {
           return null;
         }
-        const volInput = await vscode.window.showInputBox({
-          title: 'AX Runner Volume Image (--runner-volume-image, optional)',
-          value: currentCfg.runnerVolumeImage ?? DEFAULT_RELEASE_IMAGES.runnerVolumeImage,
-          placeHolder: 'ghcr.io/google/ax/ax-runner-volume@sha256:...',
+        const runnerInput = await vscode.window.showInputBox({
+          title: 'AX Runner Sandbox Image (used in scaffolded spec.profile.image)',
+          value: currentCfg.runnerImage || DEFAULT_RELEASE_IMAGES.runnerImage,
+          placeHolder: 'ghcr.io/google/ax/ax-runner@sha256:...',
         });
-        if (volInput === undefined) {
+        if (runnerInput === undefined) {
           return null;
         }
         const customImages: AxImageBundle = {
           releaseVersion: 'custom',
           serverImage: srvInput.trim(),
-          defaultTaskImage: taskInput.trim(),
+          runnerImage: runnerInput.trim() || DEFAULT_RELEASE_IMAGES.runnerImage,
           runnerVolumeImage: volInput.trim(),
         };
         await saveImageSettings(customImages);
@@ -922,11 +930,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
         const cliCfg = readCliConfig();
         const effective = resolveEffectiveImages({
           serverImage: arg?.serverImage ?? cliCfg.serverImage,
-          defaultTaskImage: arg?.defaultTaskImage ?? cliCfg.defaultTaskImage,
+          runnerImage: cliCfg.runnerImage,
           runnerVolumeImage: arg?.runnerVolumeImage ?? cliCfg.runnerVolumeImage,
         });
         const serverImg = effective.serverImage;
-        const taskImg = effective.defaultTaskImage;
         const runnerVolImg = effective.runnerVolumeImage;
 
         const clusterName = arg?.clusterName?.trim() || 'ax-local';
@@ -973,12 +980,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
         }
         args.push('local', 'start', '--name', clusterName, '--workers', String(workers));
         args.push('--server-image', serverImg);
-        if (taskImg) {
-          args.push('--default-task-image', taskImg);
-        }
-        if (runnerVolImg) {
-          args.push('--runner-volume-image', runnerVolImg);
-        }
+        args.push('--runner-volume-image', runnerVolImg);
 
         const res = await runStreamingTerminalCommand({
           title: 'AX: Local Stack Setup',
@@ -1012,7 +1014,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
       const cliCfg = readCliConfig();
       const effective = resolveEffectiveImages({
         serverImage: cliCfg.serverImage,
-        defaultTaskImage: cliCfg.defaultTaskImage,
+        runnerImage: cliCfg.runnerImage,
         runnerVolumeImage: cliCfg.runnerVolumeImage,
       });
 
@@ -1023,13 +1025,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
       if (cliCfg.context?.trim()) {
         args.push('--context', cliCfg.context.trim());
       }
-      args.push('install', '--server-image', effective.serverImage);
-      if (effective.defaultTaskImage) {
-        args.push('--default-task-image', effective.defaultTaskImage);
-      }
-      if (effective.runnerVolumeImage) {
-        args.push('--runner-volume-image', effective.runnerVolumeImage);
-      }
+      args.push(
+        'install',
+        '--server-image',
+        effective.serverImage,
+        '--runner-volume-image',
+        effective.runnerVolumeImage
+      );
 
       const res = await runStreamingTerminalCommand({
         title: 'AX: Cluster Install',
@@ -1412,13 +1414,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
         let content: string;
         let saveToPath: string | undefined;
 
+        const runnerImage = readCliConfig().runnerImage || DEFAULT_AX_RUNNER_IMAGE;
         if (templateArg === 'starter') {
-          content = buildStarterSandboxTemplate();
+          content = buildStarterSandboxTemplate(runnerImage);
         } else if (templateArg && typeof templateArg === 'object' && templateArg.template === 'pr-review') {
           content = buildGitHubPrReviewTemplate(
             templateArg.repo || 'etcd-io/etcd',
             templateArg.prCount || 10,
-            templateArg.secretName || 'gemini-api-creds'
+            templateArg.secretName || 'gemini-api-creds',
+            runnerImage
           );
           saveToPath = templateArg.saveToPath;
         } else {
@@ -1447,7 +1451,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
             return null;
           }
           if (picked.id === 'starter') {
-            content = buildStarterSandboxTemplate();
+            content = buildStarterSandboxTemplate(runnerImage);
           } else {
             const repo =
               (
@@ -1468,7 +1472,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
             if (!countRaw) {
               return null;
             }
-            content = buildGitHubPrReviewTemplate(repo, Number(countRaw.trim()), 'gemini-api-creds');
+            content = buildGitHubPrReviewTemplate(
+              repo,
+              Number(countRaw.trim()),
+              'gemini-api-creds',
+              runnerImage
+            );
           }
         }
 
@@ -1514,8 +1523,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
     vscode.commands.registerCommand(
       'ax.suspendTask',
       async (arg?: AxTreeItem | ResourceRefArg | string) => {
-        const target = await resolveTaskTarget(arg, 'Select Working AX Task to Suspend', [
-          'working',
+        const target = await resolveTaskTarget(arg, 'Select Running AX Task to Suspend', [
+          'running',
         ]);
         if (!target) {
           return null;
@@ -1538,8 +1547,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
       async (arg?: AxTreeItem | ResourceRefArg | string) => {
         const target = await resolveTaskTarget(
           arg,
-          'Open SSH Shell into Working AX Task Sandbox',
-          ['working']
+          'Open SSH Shell into Running AX Task Sandbox',
+          ['running']
         );
         if (!target) {
           return null;
@@ -1558,19 +1567,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
         if (!target) {
           return null;
         }
-        let text = await cli.getTaskOutput(target.name, target.atespace);
-        // If task is still Working or output is truncated, try reading full /workspace/.ax/output via ax ssh
-        if (!text.startsWith('#')) {
-          const sshRes = await cli
-            .execInTask(
-              target.name,
-              'cat /workspace/reviews/SUMMARY.md 2>/dev/null || cat /workspace/.ax/output 2>/dev/null',
-              target.atespace
-            )
-            .catch(() => null);
-          if (sshRes && sshRes.exitCode === 0 && sshRes.stdout.trim()) {
-            text = sshRes.stdout;
-          }
+        // AX leaves task output on the data plane ($AX_OUTPUT_FILE = /workspace/.ax/output).
+        // Read via ax ssh first when the task is Running with debug: true, and fall back to describe.
+        let text = '';
+        const sshRes = await cli
+          .execInTask(
+            target.name,
+            'cat /workspace/reviews/SUMMARY.md 2>/dev/null || cat /workspace/.ax/output 2>/dev/null',
+            target.atespace
+          )
+          .catch(() => null);
+        if (sshRes && sshRes.exitCode === 0 && sshRes.stdout.trim()) {
+          text = sshRes.stdout;
+        } else {
+          text = await cli.getTaskOutput(target.name, target.atespace);
         }
         await openInspectDoc(`output-${target.name}.md`, text, 'markdown', true);
         return text;
@@ -1695,11 +1705,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<AxExte
         await refreshAll();
         return out;
       }
-    ),
-
-    vscode.commands.registerCommand('ax.openStudio', () => {
-      return runInteractiveTerminal('AX Studio', ['studio']);
-    })
+    )
   );
 
   // Check readiness asynchronously on activation and surface non-blocking setup prompt if missing
