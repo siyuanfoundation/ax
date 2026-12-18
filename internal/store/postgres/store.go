@@ -287,6 +287,12 @@ func (s *Store) ListTaskNamesByGateway(ctx context.Context, atespace, gateway st
 	return s.listTaskNamesByField(ctx, `(data #>> '{spec,gateway,name}')`, atespace, gateway, limit)
 }
 
+// ListTaskNamesBySourceTag returns the names of tasks in atespace forked from
+// sourceTag, newest first. A limit <= 0 returns all matching task names.
+func (s *Store) ListTaskNamesBySourceTag(ctx context.Context, atespace, sourceTag string, limit int64) ([]string, error) {
+	return s.listTaskNamesByField(ctx, `(data #>> '{status,sourceTag}')`, atespace, sourceTag, limit)
+}
+
 // listTaskNamesByField queries task names in atespace where fieldExpr equals
 // value, newest first, without reading or unmarshaling the JSON payload.
 // fieldExpr must be a constant SQL expression matching a tasks index.

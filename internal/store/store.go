@@ -55,6 +55,9 @@ type Store interface {
 	// ListTaskNamesByGateway returns the names of tasks in atespace binding
 	// gateway. A limit <= 0 returns all matching task names.
 	ListTaskNamesByGateway(ctx context.Context, atespace, gateway string, limit int64) ([]string, error)
+	// ListTaskNamesBySourceTag returns the names of tasks in atespace forked
+	// from sourceTag. A limit <= 0 returns all matching task names.
+	ListTaskNamesBySourceTag(ctx context.Context, atespace, sourceTag string, limit int64) ([]string, error)
 	UpdateTaskStatus(ctx context.Context, atespace, name string, status *v1alpha1.TaskStatus) error
 	DeleteTask(ctx context.Context, atespace, name string) error
 

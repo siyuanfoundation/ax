@@ -267,3 +267,50 @@ func TestListTaskNamesByWorkspaceAndGateway(t *testing.T) {
 		t.Fatalf("after delete, gw-1 = %v, %v; want empty", got, err)
 	}
 }
+
+func TestListTaskNamesBySourceTag(t *testing.T) {
+	ctx := t.Context()
+	s := memory.NewStore()
+
+	if err := s.SaveTask(ctx, &v1alpha1.Task{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "f-a"},
+		Status:   &v1alpha1.TaskStatus{SourceTag: "tag-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveTask(ctx, &v1alpha1.Task{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "f-b"},
+		Status:   &v1alpha1.TaskStatus{SourceTag: "tag-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveTask(ctx, &v1alpha1.Task{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "ns2", Name: "f-c"},
+		Status:   &v1alpha1.TaskStatus{SourceTag: "tag-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.ListTaskNamesBySourceTag(ctx, "ns1", "tag-1", 0)
+	if err != nil || !slices.Equal(got, []string{"f-a", "f-b"}) {
+		t.Fatalf("ListTaskNamesBySourceTag(0) = %v, %v; want [f-a f-b]", got, err)
+	}
+	got, err = s.ListTaskNamesBySourceTag(ctx, "ns1", "tag-1", 1)
+	if err != nil || !slices.Equal(got, []string{"f-a"}) {
+		t.Fatalf("ListTaskNamesBySourceTag(1) = %v, %v; want [f-a]", got, err)
+	}
+	if err := s.UpdateTaskStatus(ctx, "ns1", "f-a", &v1alpha1.TaskStatus{SourceTag: "tag-2"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.ListTaskNamesBySourceTag(ctx, "ns1", "tag-1", 0)
+	if err != nil || !slices.Equal(got, []string{"f-b"}) {
+		t.Fatalf("after UpdateTaskStatus, tag-1 = %v, %v; want [f-b]", got, err)
+	}
+	if err := s.DeleteTask(ctx, "ns1", "f-b"); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.ListTaskNamesBySourceTag(ctx, "ns1", "tag-1", 0)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("after DeleteTask, tag-1 = %v, %v; want empty", got, err)
+	}
+}

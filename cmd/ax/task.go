@@ -67,13 +67,23 @@ func describeTask(out io.Writer, task *v1alpha1.Task) {
 			fmt.Fprintf(out, "Template:     %s\n", tpl.GetName())
 		}
 	}
+	if srcUID := st.GetSourceTaskUid(); srcUID != "" {
+		fmt.Fprintf(out, "Source Task:  %s\n", srcUID)
+	}
+	if srcTag := st.GetSourceTag(); srcTag != "" {
+		fmt.Fprintf(out, "Source Tag:   %s\n", srcTag)
+	}
 
 	if spec != nil {
 		if sid := spec.GetSessionId(); sid != "" {
 			fmt.Fprintf(out, "Session ID:   %s\n", sid)
 		}
 		if ref := spec.GetWorkspace(); ref != nil {
-			fmt.Fprintf(out, "Workspace:    %s  path=%s\n", ref.GetName(), spec.WorkspacePath())
+			if ref.GetName() != "" {
+				fmt.Fprintf(out, "Workspace:    %s  path=%s\n", ref.GetName(), spec.WorkspacePath())
+			} else {
+				fmt.Fprintf(out, "Workspace:    path=%s\n", spec.WorkspacePath())
+			}
 		}
 		if gw := spec.GetGateway().GetName(); gw != "" {
 			fmt.Fprintf(out, "Gateway:      %s\n", gw)

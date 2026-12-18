@@ -541,6 +541,19 @@ func (s *Server) findTaskByGateway(ctx context.Context, atespace, gateway string
 	return names[0], nil
 }
 
+// findTaskBySourceTag returns the name of a task in atespace forked from
+// sourceTag, or "" when there is none.
+func (s *Server) findTaskBySourceTag(ctx context.Context, atespace, sourceTag string) (string, error) {
+	names, err := s.store.ListTaskNamesBySourceTag(ctx, atespace, sourceTag, 1)
+	if err != nil {
+		return "", status.Errorf(codes.Internal, "listing tasks: %v", err)
+	}
+	if len(names) == 0 {
+		return "", nil
+	}
+	return names[0], nil
+}
+
 // saveTask stores task without its Substrate-owned status. task is not modified.
 func (s *Server) saveTask(ctx context.Context, task *v1alpha1.Task) error {
 	stored := proto.Clone(task).(*v1alpha1.Task)
@@ -593,8 +606,19 @@ func (s *Server) deleteTask(ctx context.Context, task *v1alpha1.Task) error {
 		}
 		return status.Errorf(codes.Internal, "cleaning up substrate resources for task %s/%s: %v", atespace, name, err)
 	}
+	sourceTag := task.GetStatus().GetSourceTag()
+	if sourceTag != "" {
+		unlockTag, err := s.locker.Lock(ctx, "fork-tag", atespace, sourceTag)
+		if err != nil {
+			return status.Errorf(codes.Aborted, "locking fork tag %s/%s: %v", atespace, sourceTag, err)
+		}
+		defer unlockTag()
+	}
 	if err := s.store.DeleteTask(ctx, atespace, name); err != nil {
 		return status.Errorf(codes.Internal, "deleting task record: %v", err)
+	}
+	if sourceTag != "" {
+		s.cleanupForkTagIfUnusedLocked(ctx, atespace, sourceTag)
 	}
 	return nil
 }

@@ -51,6 +51,7 @@ type MemoryStore struct {
 	tasks            map[string]*v1alpha1.Task
 	tasksByWorkspace map[bindingKey]nameSet
 	tasksByGateway   map[bindingKey]nameSet
+	tasksBySourceTag map[bindingKey]nameSet
 	models           map[string]*v1alpha1.Model
 	workspaces       map[string]*v1alpha1.Workspace
 	gateways         map[string]*v1alpha1.Gateway
@@ -71,6 +72,7 @@ func NewStore() *MemoryStore {
 		tasks:            make(map[string]*v1alpha1.Task),
 		tasksByWorkspace: make(map[bindingKey]nameSet),
 		tasksByGateway:   make(map[bindingKey]nameSet),
+		tasksBySourceTag: make(map[bindingKey]nameSet),
 		models:           make(map[string]*v1alpha1.Model),
 		workspaces:       make(map[string]*v1alpha1.Workspace),
 		gateways:         make(map[string]*v1alpha1.Gateway),
@@ -183,7 +185,9 @@ func (s *MemoryStore) UpdateTaskStatus(ctx context.Context, atespace, name strin
 	if !ok {
 		return store.ErrNotFound
 	}
+	s.unindexTaskLocked(t)
 	t.Status = clone(status)
+	s.indexTaskLocked(t)
 	return nil
 }
 
@@ -214,18 +218,28 @@ func (s *MemoryStore) ListTaskNamesByGateway(_ context.Context, atespace, gatewa
 	return listTaskNames(s.tasksByGateway, atespace, gateway, limit), nil
 }
 
-// indexTaskLocked records task's Workspace and Gateway bindings. Caller must hold s.mu.Lock.
+// ListTaskNamesBySourceTag returns the names of tasks in atespace forked from
+// sourceTag, sorted by name. A limit <= 0 returns all matching task names.
+func (s *MemoryStore) ListTaskNamesBySourceTag(_ context.Context, atespace, sourceTag string, limit int64) ([]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return listTaskNames(s.tasksBySourceTag, atespace, sourceTag, limit), nil
+}
+
+// indexTaskLocked records task's Workspace, Gateway, and source-tag bindings. Caller must hold s.mu.Lock.
 func (s *MemoryStore) indexTaskLocked(task *v1alpha1.Task) {
 	atespace, name := task.Metadata.Atespace, task.Metadata.Name
 	addBinding(s.tasksByWorkspace, atespace, task.GetSpec().GetWorkspace().GetName(), name)
 	addBinding(s.tasksByGateway, atespace, task.GetSpec().GetGateway().GetName(), name)
+	addBinding(s.tasksBySourceTag, atespace, task.GetStatus().GetSourceTag(), name)
 }
 
-// unindexTaskLocked removes task's Workspace and Gateway bindings. Caller must hold s.mu.Lock.
+// unindexTaskLocked removes task's Workspace, Gateway, and source-tag bindings. Caller must hold s.mu.Lock.
 func (s *MemoryStore) unindexTaskLocked(task *v1alpha1.Task) {
 	atespace, name := task.Metadata.Atespace, task.Metadata.Name
 	removeBinding(s.tasksByWorkspace, atespace, task.GetSpec().GetWorkspace().GetName(), name)
 	removeBinding(s.tasksByGateway, atespace, task.GetSpec().GetGateway().GetName(), name)
+	removeBinding(s.tasksBySourceTag, atespace, task.GetStatus().GetSourceTag(), name)
 }
 
 // addBinding inserts taskName into index under (atespace, target) when target is non-empty.

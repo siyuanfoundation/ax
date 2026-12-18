@@ -56,7 +56,7 @@ func TestTasksGoThroughHelpers(t *testing.T) {
 	helpers := map[string]bool{
 		"getStoredTask": true, "getTask": true, "listTasks": true,
 		"saveTask": true, "updateTask": true, "deleteTask": true,
-		"findTaskByWorkspace": true, "findTaskByGateway": true,
+		"findTaskByWorkspace": true, "findTaskByGateway": true, "findTaskBySourceTag": true,
 	}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
