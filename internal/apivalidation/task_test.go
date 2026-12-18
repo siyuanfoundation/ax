@@ -155,7 +155,8 @@ func TestValidateForkTaskRequest(t *testing.T) {
 		want field.ErrorList
 	}{
 		{name: "valid commands", req: req("src", "fork-1", &v1alpha1.ForkOverrides{Commands: []string{"go", "test"}})},
-		{name: "valid goal", req: req("src", "fork-1", &v1alpha1.ForkOverrides{Goal: &v1alpha1.Goal{Text: "fix tests"}})},
+		{name: "nil overrides", req: req("src", "fork-1", nil)},
+		{name: "empty overrides", req: req("src", "fork-1", &v1alpha1.ForkOverrides{})},
 		{
 			name: "missing source_task",
 			req:  req("", "fork-1", &v1alpha1.ForkOverrides{Commands: []string{"true"}}),
@@ -180,16 +181,6 @@ func TestValidateForkTaskRequest(t *testing.T) {
 			name: "name equals source_task",
 			req:  req("src", "src", &v1alpha1.ForkOverrides{Commands: []string{"true"}}),
 			want: field.ErrorList{field.Invalid(field.NewPath("name"), nil, "")},
-		},
-		{
-			name: "missing overrides",
-			req:  req("src", "fork-1", nil),
-			want: field.ErrorList{field.Required(field.NewPath("overrides"), "")},
-		},
-		{
-			name: "empty overrides",
-			req:  req("src", "fork-1", &v1alpha1.ForkOverrides{}),
-			want: field.ErrorList{field.Required(field.NewPath("overrides"), "")},
 		},
 		{
 			name: "gateway and no_gateway both set",

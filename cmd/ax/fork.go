@@ -35,15 +35,14 @@ const forkUsage = `Usage:
 Create a new suspended Task from a pinned snapshot of a SUSPENDED source task.
 
 The forked task inherits the source task's filesystem snapshot, compute profile,
-workspace path, gateway, env, config, debug, session_id, and goal unless
-overridden. At least one of --goal or -- <command...> must be supplied.
+workspace path, commands, gateway, env, config, debug, and session_id unless
+overridden.
 
 Flags:
   --name string        Name of the new forked task (required)
   --gateway string     Gateway name (defaults to the source task's gateway)
   --no-gateway         Clear the inherited gateway (no external network access)
-  --config string      Runner config JSON object, or @file to read from a file
-  --goal string        Goal text, or @file to read from a file`
+  --config string      Runner config JSON object, or @file to read from a file`
 
 type forkFlags struct {
 	sourceTask string
@@ -51,7 +50,6 @@ type forkFlags struct {
 	gateway    string
 	noGateway  bool
 	config     string
-	goal       string
 	commands   []string
 	help       bool
 }
@@ -74,7 +72,6 @@ func parseForkArgs(args []string) (forkFlags, error) {
 	fs.StringVar(&out.gateway, "gateway", "", "gateway name")
 	fs.BoolVar(&out.noGateway, "no-gateway", false, "disable gateway (no external network access)")
 	fs.StringVar(&out.config, "config", "", "runner config JSON object or @file")
-	fs.StringVar(&out.goal, "goal", "", "goal text or @file")
 	fs.BoolVar(&out.help, "h", false, "help")
 	fs.BoolVar(&out.help, "help", false, "help")
 
@@ -106,9 +103,6 @@ func parseForkArgs(args []string) (forkFlags, error) {
 	}
 	if out.gateway != "" && out.noGateway {
 		return forkFlags{}, errors.New("--gateway and --no-gateway are mutually exclusive")
-	}
-	if len(out.commands) == 0 && out.goal == "" {
-		return forkFlags{}, errors.New("at least one of --goal or -- <command...> is required")
 	}
 	return out, nil
 }
@@ -149,13 +143,6 @@ func buildForkRequest(atespace string, flags forkFlags) (*v1alpha1.ForkTaskReque
 			return nil, fmt.Errorf("encoding --config: %w", err)
 		}
 		overrides.Config = st
-	}
-	if flags.goal != "" {
-		text, err := readValueOrFile(flags.goal)
-		if err != nil {
-			return nil, fmt.Errorf("reading --goal: %w", err)
-		}
-		overrides.Goal = &v1alpha1.Goal{Text: text}
 	}
 	return &v1alpha1.ForkTaskRequest{
 		Atespace:   atespace,

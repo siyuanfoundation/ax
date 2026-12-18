@@ -27,17 +27,12 @@ func TestParseAndBuildForkArgs(t *testing.T) {
 	if err := os.WriteFile(cfgFile, []byte(`{"mode":"strict"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	goalFile := filepath.Join(dir, "goal.md")
-	if err := os.WriteFile(goalFile, []byte("verify checkout"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 
 	flags, err := parseForkArgs([]string{
 		"task", "src-task",
 		"--name", "fork-1",
 		"--gateway", "gw-verify",
 		"--config", "@" + cfgFile,
-		"--goal", "@" + goalFile,
 		"--", "go", "test", "-v", "./...",
 	})
 	if err != nil {
@@ -53,9 +48,6 @@ func TestParseAndBuildForkArgs(t *testing.T) {
 	ov := req.Overrides
 	if ov.GetGateway().GetName() != "gw-verify" {
 		t.Fatalf("unexpected overrides: %+v", ov)
-	}
-	if ov.GetGoal().GetText() != "verify checkout" {
-		t.Fatalf("goal = %q, want 'verify checkout'", ov.GetGoal().GetText())
 	}
 	if got := ov.GetConfig().AsMap()["mode"]; got != "strict" {
 		t.Fatalf("config.mode = %v, want strict", got)
@@ -82,7 +74,6 @@ func TestParseForkArgs_Errors(t *testing.T) {
 		{},
 		{"task"},
 		{"task", "src"},
-		{"task", "src", "--name", "f1"},
 		{"task", "src", "--name", "f1", "--gateway", "gw", "--no-gateway", "--", "true"},
 	}
 	for _, args := range cases {

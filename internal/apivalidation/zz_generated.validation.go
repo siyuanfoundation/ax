@@ -613,7 +613,6 @@ func Validate_ForkOverrides(
 		errs = append(errs, fn(fldPath.Child("gateway"), obj.Gateway, oldVal, oldObj != nil)...)
 	}
 
-	// field v1alpha1.ForkOverrides.Goal has no validation
 	// field v1alpha1.ForkOverrides.NoGateway has no validation
 	return errs
 }
@@ -705,8 +704,7 @@ func Validate_ForkTaskRequest(
 			}
 			// call field-attached validations
 			earlyReturn := false
-			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
-				errs = append(errs, e...)
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
 				earlyReturn = true
 			}
 			if earlyReturn {

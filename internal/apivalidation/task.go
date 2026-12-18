@@ -65,18 +65,12 @@ func ValidateCustom_ForkTaskRequest(_ context.Context, _ operation.Operation, fl
 	return errs
 }
 
-// ValidateCustom_ForkOverrides ensures at least one of commands or goal is set
-// so a fork cannot accidentally re-run the source task with no change, and
-// rejects setting both gateway and no_gateway.
+// ValidateCustom_ForkOverrides rejects setting both gateway and no_gateway.
 func ValidateCustom_ForkOverrides(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *v1alpha1.ForkOverrides) field.ErrorList {
-	var errs field.ErrorList
-	if len(value.GetCommands()) == 0 && value.GetGoal().GetText() == "" {
-		errs = append(errs, field.Required(fldPath, "at least one of commands or goal must be set"))
-	}
 	if value.GetNoGateway() && value.GetGateway() != nil {
-		errs = append(errs, field.Invalid(fldPath.Child("no_gateway"), true, "cannot be set together with gateway"))
+		return field.ErrorList{field.Invalid(fldPath.Child("no_gateway"), true, "cannot be set together with gateway")}
 	}
-	return errs
+	return nil
 }
 
 // ValidateCustom_ForkOverrides_Config checks that overrides.config fits within

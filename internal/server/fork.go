@@ -234,9 +234,13 @@ func resolveSourceTemplate(actor *ateapipb.Actor, source *v1alpha1.Task, default
 }
 
 func buildForkedTask(atespace, targetName string, source *v1alpha1.Task, profile *v1alpha1.Profile, tplRef *v1alpha1.ObjectRef, overrides *v1alpha1.ForkOverrides, tagName string) *v1alpha1.Task {
+	commands := slices.Clone(overrides.GetCommands())
+	if len(commands) == 0 {
+		commands = slices.Clone(source.GetSpec().GetCommands())
+	}
 	spec := &v1alpha1.TaskSpec{
 		Profile:   proto.Clone(profile).(*v1alpha1.Profile),
-		Commands:  slices.Clone(overrides.GetCommands()),
+		Commands:  commands,
 		Debug:     source.GetSpec().GetDebug(),
 		SessionId: source.GetSpec().GetSessionId(),
 	}
@@ -249,9 +253,7 @@ func buildForkedTask(atespace, targetName string, source *v1alpha1.Task, profile
 	if wsPath := source.GetSpec().WorkspacePath(); wsPath != "" && wsPath != v1alpha1.DefaultWorkspacePath {
 		spec.Workspace = &v1alpha1.WorkspaceRef{Path: wsPath}
 	}
-	if overrides.GetGoal().GetText() != "" {
-		spec.Goal = proto.Clone(overrides.GetGoal()).(*v1alpha1.Goal)
-	} else if g := source.GetSpec().GetGoal(); g != nil {
+	if g := source.GetSpec().GetGoal(); g != nil {
 		spec.Goal = proto.Clone(g).(*v1alpha1.Goal)
 	}
 	if !overrides.GetNoGateway() {

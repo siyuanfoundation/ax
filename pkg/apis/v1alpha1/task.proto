@@ -207,16 +207,16 @@ message ForkTaskRequest {
   // +k8s:required
   // +k8s:format=k8s-short-name
   string name = 3;
-  // Execution and privilege settings for the forked task.
+  // Optional execution and privilege overrides for the forked task.
+  // Any unset field is inherited from the source task.
   //
-  // +k8s:required
+  // +k8s:optional
   ForkOverrides overrides = 4;
 }
 
-// Explicit per-fork overrides. Only fields that exist on TaskSpec today and are
-// valid on a same-image snapshot are included.
+// Explicit per-fork overrides. Any unset field is inherited from the source task.
 //
-// +k8s:customValidation # at least one of (commands, goal) must be set in v0.5
+// +k8s:customValidation # gateway and no_gateway are mutually exclusive
 message ForkOverrides {
   repeated string commands = 1;
   // Free-form runner config (max 16 KiB JSON). If unset, inherits the source task's config.
@@ -229,9 +229,7 @@ message ForkOverrides {
   //
   // +k8s:optional
   GatewayRef gateway = 3;
-  // If unset, inherits the source task's Goal as reference input ($AX_GOAL_FILE).
-  Goal goal = 4;
   // When true, the forked task has no Gateway (no external network access),
   // instead of inheriting the source task's gateway. Mutually exclusive with gateway.
-  bool no_gateway = 5;
+  bool no_gateway = 4;
 }

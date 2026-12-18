@@ -192,7 +192,7 @@ func TestForkTask_LifecycleAndIsolation(t *testing.T) {
 		t.Errorf("actor source tag = %v (ok=%v), want %q", actor.GetSourceTag(), ok, wantTag)
 	}
 
-	// Explicit overrides replace inherited config and goal.
+	// Explicit overrides replace inherited config; unset commands are inherited.
 	overrideCfg, err := structpb.NewStruct(map[string]any{"mode": "override"})
 	if err != nil {
 		t.Fatal(err)
@@ -201,15 +201,14 @@ func TestForkTask_LifecycleAndIsolation(t *testing.T) {
 		SourceTask: "src",
 		Name:       "f2",
 		Overrides: &v1alpha1.ForkOverrides{
-			Goal:   &v1alpha1.Goal{Text: "override goal"},
 			Config: overrideCfg,
 		},
 	})
 	if err != nil {
 		t.Fatalf("ForkTask(f2): %v", err)
 	}
-	if f2.GetSpec().GetGoal().GetText() != "override goal" {
-		t.Errorf("f2 goal = %q, want override goal", f2.GetSpec().GetGoal().GetText())
+	if cmds := f2.GetSpec().GetCommands(); len(cmds) != 2 || cmds[0] != "echo" || cmds[1] != "hi" {
+		t.Errorf("f2 commands = %v, want inherited [echo hi]", cmds)
 	}
 	if got := f2.GetSpec().GetConfig().AsMap(); len(got) != 1 || got["mode"] != "override" {
 		t.Errorf("f2 config = %v, want {mode: override}", got)
@@ -246,7 +245,7 @@ func TestForkTask_TagSharingAndRefCountedGC(t *testing.T) {
 	f1, err := srv.ForkTask(ctx, &v1alpha1.ForkTaskRequest{
 		SourceTask: "src",
 		Name:       "f1",
-		Overrides:  &v1alpha1.ForkOverrides{Goal: &v1alpha1.Goal{Text: "branch 1"}},
+		Overrides:  &v1alpha1.ForkOverrides{Commands: []string{"true"}},
 	})
 	if err != nil {
 		t.Fatalf("ForkTask(f1): %v", err)
@@ -254,7 +253,7 @@ func TestForkTask_TagSharingAndRefCountedGC(t *testing.T) {
 	f2, err := srv.ForkTask(ctx, &v1alpha1.ForkTaskRequest{
 		SourceTask: "src",
 		Name:       "f2",
-		Overrides:  &v1alpha1.ForkOverrides{Goal: &v1alpha1.Goal{Text: "branch 2"}},
+		Overrides:  &v1alpha1.ForkOverrides{Commands: []string{"true"}},
 	})
 	if err != nil {
 		t.Fatalf("ForkTask(f2): %v", err)

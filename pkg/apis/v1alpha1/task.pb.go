@@ -930,9 +930,10 @@ type ForkTaskRequest struct {
 	// +k8s:required
 	// +k8s:format=k8s-short-name
 	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	// Execution and privilege settings for the forked task.
+	// Optional execution and privilege overrides for the forked task.
+	// Any unset field is inherited from the source task.
 	//
-	// +k8s:required
+	// +k8s:optional
 	Overrides     *ForkOverrides `protobuf:"bytes,4,opt,name=overrides,proto3" json:"overrides,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -996,10 +997,9 @@ func (x *ForkTaskRequest) GetOverrides() *ForkOverrides {
 	return nil
 }
 
-// Explicit per-fork overrides. Only fields that exist on TaskSpec today and are
-// valid on a same-image snapshot are included.
+// Explicit per-fork overrides. Any unset field is inherited from the source task.
 //
-// +k8s:customValidation # at least one of (commands, goal) must be set in v0.5
+// +k8s:customValidation # gateway and no_gateway are mutually exclusive
 type ForkOverrides struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Commands []string               `protobuf:"bytes,1,rep,name=commands,proto3" json:"commands,omitempty"`
@@ -1013,11 +1013,9 @@ type ForkOverrides struct {
 	//
 	// +k8s:optional
 	Gateway *GatewayRef `protobuf:"bytes,3,opt,name=gateway,proto3" json:"gateway,omitempty"`
-	// If unset, inherits the source task's Goal as reference input ($AX_GOAL_FILE).
-	Goal *Goal `protobuf:"bytes,4,opt,name=goal,proto3" json:"goal,omitempty"`
 	// When true, the forked task has no Gateway (no external network access),
 	// instead of inheriting the source task's gateway. Mutually exclusive with gateway.
-	NoGateway     bool `protobuf:"varint,5,opt,name=no_gateway,json=noGateway,proto3" json:"no_gateway,omitempty"`
+	NoGateway     bool `protobuf:"varint,4,opt,name=no_gateway,json=noGateway,proto3" json:"no_gateway,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1069,13 +1067,6 @@ func (x *ForkOverrides) GetConfig() *structpb.Struct {
 func (x *ForkOverrides) GetGateway() *GatewayRef {
 	if x != nil {
 		return x.Gateway
-	}
-	return nil
-}
-
-func (x *ForkOverrides) GetGoal() *Goal {
-	if x != nil {
-		return x.Goal
 	}
 	return nil
 }
@@ -1155,14 +1146,13 @@ const file_pkg_apis_v1alpha1_task_proto_rawDesc = "" +
 	"\vsource_task\x18\x02 \x01(\tR\n" +
 	"sourceTask\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x128\n" +
-	"\toverrides\x18\x04 \x01(\v2\x1a.ax.v1alpha1.ForkOverridesR\toverrides\"\xd5\x01\n" +
+	"\toverrides\x18\x04 \x01(\v2\x1a.ax.v1alpha1.ForkOverridesR\toverrides\"\xae\x01\n" +
 	"\rForkOverrides\x12\x1a\n" +
 	"\bcommands\x18\x01 \x03(\tR\bcommands\x12/\n" +
 	"\x06config\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x06config\x121\n" +
-	"\agateway\x18\x03 \x01(\v2\x17.ax.v1alpha1.GatewayRefR\agateway\x12%\n" +
-	"\x04goal\x18\x04 \x01(\v2\x11.ax.v1alpha1.GoalR\x04goal\x12\x1d\n" +
+	"\agateway\x18\x03 \x01(\v2\x17.ax.v1alpha1.GatewayRefR\agateway\x12\x1d\n" +
 	"\n" +
-	"no_gateway\x18\x05 \x01(\bR\tnoGateway*\xdf\x01\n" +
+	"no_gateway\x18\x04 \x01(\bR\tnoGateway*\xdf\x01\n" +
 	"\tTaskState\x12\x1a\n" +
 	"\x16TASK_STATE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13TASK_STATE_RESUMING\x10\x01\x12\x16\n" +
@@ -1229,12 +1219,11 @@ var file_pkg_apis_v1alpha1_task_proto_depIdxs = []int32{
 	14, // 14: ax.v1alpha1.ForkTaskRequest.overrides:type_name -> ax.v1alpha1.ForkOverrides
 	18, // 15: ax.v1alpha1.ForkOverrides.config:type_name -> google.protobuf.Struct
 	19, // 16: ax.v1alpha1.ForkOverrides.gateway:type_name -> ax.v1alpha1.GatewayRef
-	4,  // 17: ax.v1alpha1.ForkOverrides.goal:type_name -> ax.v1alpha1.Goal
-	18, // [18:18] is the sub-list for method output_type
-	18, // [18:18] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	17, // [17:17] is the sub-list for method output_type
+	17, // [17:17] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_pkg_apis_v1alpha1_task_proto_init() }
